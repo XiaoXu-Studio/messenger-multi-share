@@ -29,12 +29,13 @@
     "@actions/github": "^9.1.1",
     "@octokit/plugin-retry": "^8.1.1",
     "@octokit/plugin-throttling": "^11.0.5",
-    "glob": "^13.0.6",
+    "glob": "14.0.7",
     "mime-types": "^3.0.2"
   },
   "overrides": {
     "undici@^6": "6.29.1",
-    "brace-expansion@^5": "5.0.12"
+    "brace-expansion@^5": "5.0.12",
+    "minimatch": "11.0.10"
   },
   "devDependencies": {
     "@types/mime-types": "^3.0.1",

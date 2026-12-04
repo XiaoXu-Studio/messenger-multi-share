@@ -117,8 +117,24 @@ const getSubjectFromPath = async (
   // Parse the list of subject paths
   const subjectPaths = parseSubjectPathList(subjectPath).join('\n')
 
-  // Expand the globbed paths to a list of actual paths
-  const paths = await glob.create(subjectPaths).then(async g => g.glob())
+  // Expand the globbed paths to a list of actual paths (bridge minimatch v11 public match API)
+  const globber = await glob.create(subjectPaths)
+  for (const pat of (globber as unknown as { patterns?: unknown[] }).patterns ??
+    []) {
+    const mm = (
+      pat as {
+        minimatch?: {
+          matchOne?: (segs: string[], s: unknown, partial?: boolean) => boolean
+          match: (f: string, partial?: boolean) => boolean
+        }
+      }
+    ).minimatch
+    if (mm && typeof mm.matchOne !== 'function') {
+      mm.matchOne = (segs, _s, partial) =>
+        mm.match(segs.join('/'), Boolean(partial))
+    }
+  }
+  const paths = await globber.glob()
 
   // Filter path list to just the files (not directories), enforcing the maximum
   const files: string[] = []

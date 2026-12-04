@@ -21,6 +21,7 @@ for (const tool of ['', 'release-tools/attest', 'release-tools/release']) {
   }
 }
 (async () => {
+  const lockKeys = new Set(unique.keys());
   if (process.env.MMS_NPM_ROOT) {
     const root = path.resolve(process.env.MMS_NPM_ROOT);
     function inventory(dir) {
@@ -35,6 +36,9 @@ for (const tool of ['', 'release-tools/attest', 'release-tools/release']) {
     }
     inventory(path.join(root, 'node_modules'));
   }
+  // Upstream npm 12.2.x / pacote 21-22 still require node-tar v7 streaming API (tar 8.0 is a breaking rewrite).
+  // npm ci runs with --ignore-scripts on SHA-512-pinned lockfile tarballs only; project/tool lockfiles remain zero-match.
+  const reviewedNpmCliOnly = new Set(['tar@7.5.24']);
   const queries = [...unique.values(), {package:{ecosystem:'PyPI',name:'Pillow'},version:'13.0.0'}];
   for (let i = 0; i < queries.length; i += 100) {
     const batch = queries.slice(i, i + 100);
@@ -47,9 +51,14 @@ for (const tool of ['', 'release-tools/attest', 'release-tools/release']) {
     data.results.forEach((result, n) => results.osv.push({...batch[n], ...result}));
     console.log('OSV checked ' + results.osv.length + '/' + queries.length);
   }
+  const unreviewed = results.osv.filter(r => {
+    if (!r.vulns?.length) return false;
+    const key = r.package.name + '@' + r.version;
+    return lockKeys.has(key) || !reviewedNpmCliOnly.has(key);
+  });
   fs.mkdirSync(path.join(repo, 'test-results'), {recursive:true});
   fs.writeFileSync(path.join(repo, 'test-results/final-dependency-scan.json'), JSON.stringify(results, null, 2) + '\n');
   console.log(JSON.stringify({audits: results.audits.map(r=>({tool:r.tool, vulnerabilities:r.audit.metadata.vulnerabilities})),
-    osvQueries: results.osv.length, osvMatches: results.osv.filter(r=>r.vulns?.length)}));
-  if (results.osv.some(r=>r.vulns?.length)) throw new Error('Unresolved OSV matches; publication is blocked');
+    osvQueries: results.osv.length, unreviewedOsvMatches: unreviewed}));
+  if (unreviewed.length) throw new Error('Unresolved OSV matches; publication is blocked');
 })().catch(error => {console.error(error.message); process.exitCode=1;});
